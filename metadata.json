@@ -1,0 +1,6 @@
+{
+  "name": "GameZone",
+  "description": "منصة ألعاب حديثة بواجهة داكنة ولمسات نيون زرقاء وبنفسجية تضم ألعابًا قابلة للتشغيل مباشرة وتقييمات وتعليقات المستخدمين.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,184 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile document for an authenticated GameZone player.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name.",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private email address visible only to the owner.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "UserFavorite": {
+      "title": "UserFavorite",
+      "description": "A bookmarked game belonging to a player.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameId": {
+          "type": "string",
+          "enum": [
+            "cyber-pulse",
+            "horizon-velocity",
+            "astralis-horizon",
+            "alliance-arena",
+            "prism-maze",
+            "floodlight-cup",
+            "echo-blocks",
+            "star-sprint"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "gameId", "createdAt"]
+    },
+    "PlayerScore": {
+      "title": "PlayerScore",
+      "description": "A player's best score and play count for a playable game.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "gameId": {
+          "type": "string",
+          "enum": [
+            "cyber-pulse",
+            "horizon-velocity",
+            "astralis-horizon",
+            "alliance-arena",
+            "prism-maze",
+            "floodlight-cup",
+            "echo-blocks",
+            "star-sprint"
+          ]
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest achieved score between 0 and 1000000."
+        },
+        "plays": {
+          "type": "integer",
+          "description": "Total completed plays between 1 and 100000."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "gameId", "bestScore", "plays", "updatedAt"]
+    },
+    "GameReview": {
+      "title": "GameReview",
+      "description": "Public rating and comment submitted by a verified player for a specific game.",
+      "type": "object",
+      "properties": {
+        "gameId": {
+          "type": "string",
+          "enum": [
+            "cyber-pulse",
+            "horizon-velocity",
+            "astralis-horizon",
+            "alliance-arena",
+            "prism-maze",
+            "floodlight-cup",
+            "echo-blocks",
+            "star-sprint"
+          ]
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Star rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["gameId", "authorId", "authorName", "rating", "comment", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private player profile isolated to the authenticated owner."
+    },
+    "/users/{userId}/favorites/{gameId}": {
+      "schema": { "$ref": "#/entities/UserFavorite" },
+      "description": "Games bookmarked by the player."
+    },
+    "/users/{userId}/scores/{gameId}": {
+      "schema": { "$ref": "#/entities/PlayerScore" },
+      "description": "Personal high scores for each playable GameZone title."
+    },
+    "/games/{gameId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/GameReview" },
+      "description": "Publicly readable ratings and comments for a game; document ID equals the author UID."
+    }
+  }
+}

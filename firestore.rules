@@ -1,0 +1,178 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidGameId(gameId) {
+      return gameId is string && gameId in [
+        'cyber-pulse',
+        'horizon-velocity',
+        'astralis-horizon',
+        'alliance-arena',
+        'prism-maze',
+        'floodlight-cup',
+        'echo-blocks',
+        'star-sprint'
+      ];
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, gameId) {
+      return data.keys().hasAll(['userId', 'gameId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'gameId', 'createdAt'])
+        && data.userId is string && data.userId == userId
+        && data.gameId is string && data.gameId == gameId && isValidGameId(data.gameId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidScore(data, userId, gameId) {
+      return data.keys().hasAll(['userId', 'gameId', 'bestScore', 'plays', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'gameId', 'bestScore', 'plays', 'updatedAt'])
+        && data.userId is string && data.userId == userId
+        && data.gameId is string && data.gameId == gameId && isValidGameId(data.gameId)
+        && data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 1000000
+        && data.plays is int && data.plays >= 1 && data.plays <= 100000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data, gameId, reviewId) {
+      return data.keys().hasAll(['gameId', 'authorId', 'authorName', 'rating', 'comment', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['gameId', 'authorId', 'authorName', 'rating', 'comment', 'createdAt', 'updatedAt'])
+        && data.gameId is string && data.gameId == gameId && isValidGameId(data.gameId)
+        && data.authorId is string && data.authorId == request.auth.uid && data.authorId == reviewId
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 60
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 600
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private player profile (PII strictly isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if false;
+
+      // Saved / favorite games
+      match /favorites/{gameId} {
+        allow get: if isValidId(userId) && isValidGameId(gameId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidGameId(gameId)
+          && isOwner(userId)
+          && isValidFavorite(incoming(), userId, gameId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+
+        allow delete: if isValidId(userId) && isValidGameId(gameId) && isOwner(userId);
+      }
+
+      // Personal best scores for mini-games
+      match /scores/{gameId} {
+        allow get: if isValidId(userId) && isValidGameId(gameId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidGameId(gameId)
+          && isOwner(userId)
+          && isValidScore(incoming(), userId, gameId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(userId)
+          && isValidGameId(gameId)
+          && isOwner(userId)
+          && isValidScore(incoming(), userId, gameId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['bestScore', 'plays', 'updatedAt'])
+          && incoming().userId == existing().userId
+          && incoming().gameId == existing().gameId
+          && incoming().updatedAt == request.time;
+
+        allow delete: if false;
+      }
+    }
+
+    // Public game reviews and star ratings (one review per verified player per game)
+    match /games/{gameId}/reviews/{reviewId} {
+      allow get: if isValidGameId(gameId) && isValidId(reviewId);
+      allow list: if isValidGameId(gameId) && resource.data.gameId == gameId;
+
+      allow create: if isValidGameId(gameId)
+        && isValidId(reviewId)
+        && isVerified()
+        && isValidReview(incoming(), gameId, reviewId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidGameId(gameId)
+        && isValidId(reviewId)
+        && isVerified()
+        && isOwner(reviewId)
+        && isValidReview(incoming(), gameId, reviewId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'rating', 'comment', 'updatedAt'])
+        && incoming().gameId == existing().gameId
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidGameId(gameId)
+        && isValidId(reviewId)
+        && isVerified()
+        && isOwner(reviewId);
+    }
+  }
+}
